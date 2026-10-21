@@ -632,7 +632,7 @@ Rappel règle IKEA : le ML bas doit inclure caissons bas + fileurs + vides inté
 
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
-<script src="cbat-verification.js"></script>
+<script src="cbat-verification.js?v=1.0.10"></script>
 <script>
 const HTML_VERSION = "V7.34";
 const DEFAULT_ENGINE_VERSION = "V4.57-cloud-api-no-ocr";
@@ -1471,9 +1471,9 @@ $("logoutBtn")?.addEventListener("click", async ()=>{ await firebase.auth().sign
 $("portalBtn")?.addEventListener("click", ()=>window.open("/Devis-IKEA/?portal=1", "_blank", "noopener"));
 CbatVerification.mount({auth:firebase.auth(),
  onBlocked:()=>{currentLicense=null;setLoggedUser(null,null);showAuthGate(false);showPortal(false);$("loginPassword").value='';},
- onVerified:async(user,isCurrent)=>{
-  setLoggedUser(user,currentLicense);
-  await refreshLicenseStatus();if(!isCurrent())return;
+ onVerified:async(user,isCurrent,license)=>{
+  if(!isCurrent())return;
+  currentLicense=license;setLoggedUser(user,license);
   showAuthGate(false);showPortal(new URLSearchParams(location.search).get("open")!=="devis");
  },
  onSignedOut:()=>{

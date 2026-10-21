@@ -1,6 +1,22 @@
-/* Challenge Bat — vérification commune de l'adresse Firebase, v1.0.9.
+/* Challenge Bat — vérification commune de l'adresse Firebase, v1.0.10.
    L'écran complète les contrôles serveur et ne donne aucun rôle utilisateur. */
 window.CbatVerification = {
+ async authorize(user){
+  const controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),20000);
+  try{
+   const token=await user.getIdToken();
+   const response=await fetch('https://ikea-pdf-analyzer-pntpqiubqq-ew.a.run.app/license',{
+    headers:{Authorization:'Bearer '+token},signal:controller.signal
+   });
+   const data=await response.json();
+   if(!response.ok||data.ok===false||!data.license||data.license.active!==true){
+    const error=new Error('Accès non autorisé : ton compte doit disposer d’une licence active. Contacte ton administrateur.');
+    error.accessDenied=true;throw error;
+   }
+   return data.license;
+  }finally{clearTimeout(timer);}
+ },
  mount({auth,onVerified,onBlocked,onSignedOut,allowedUser=()=>true}){
   const host=document.createElement('section');host.hidden=true;
   host.setAttribute('aria-label','Validation de votre adresse professionnelle');
@@ -37,6 +53,8 @@ window.CbatVerification = {
   }
   const active=(user,n)=>auth.currentUser===user&&sequence===n;
   function errorText(e){
+   if(e.accessDenied)return e.message;
+   if(e.name==='AbortError'||e instanceof TypeError)return 'Impossible de vérifier les autorisations. Vérifie ta connexion puis clique sur « J’ai validé mon adresse » pour réessayer.';
    if(e.code==='auth/too-many-requests')return 'Trop de demandes. Patiente quelques minutes avant de réessayer.';
    if(e.code==='auth/network-request-failed')return 'Connexion Internet indisponible. Réessaie quand elle est rétablie.';
    if(e.code==='auth/user-disabled'||e.code==='auth/user-token-expired')return 'Cette session n’est plus valide. Déconnecte-toi puis reconnecte-toi.';
@@ -51,7 +69,8 @@ window.CbatVerification = {
     await user.reload();if(!active(user,n))return;
     if(!user.emailVerified){message('Ton adresse n’est pas encore validée. Demande le mail ou ouvre le lien déjà reçu.');return;}
     await user.getIdToken(true);if(!active(user,n))return;
-    await onVerified(user,()=>active(user,n));if(!active(user,n))return;
+    const license=await window.CbatVerification.authorize(user);if(!active(user,n))return;
+    await onVerified(user,()=>active(user,n),license);if(!active(user,n))return;
     host.hidden=true;
     window.dispatchEvent(new Event('cbat:email-verified'));
    }catch(e){if(active(user,n)){onBlocked();message(errorText(e));}}

@@ -57,7 +57,7 @@
 
   <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
-  <script src="cbat-verification.js"></script>
+  <script src="cbat-verification.js?v=1.0.10"></script>
   <script>
     const firebaseConfig={apiKey:"AIzaSyB-hKccNAiciGjUeS6L-Ws3KRzYxMyU3L4",authDomain:"cbat-consulting.firebaseapp.com",projectId:"cbat-consulting",storageBucket:"cbat-consulting.firebasestorage.app",messagingSenderId:"258359623144",appId:"1:258359623144:web:4e5a54a09e5ac9245a785d"};
     firebase.initializeApp(firebaseConfig);firebase.auth().setPersistence(firebase.auth.Auth.Persistence.LOCAL);
@@ -65,10 +65,9 @@
     async function login(){const email=$('email').value.trim(),password=$('password').value;if(!email||!password){msg("Saisissez l’adresse e-mail et le mot de passe.","error");return}try{msg("Connexion en cours…");await firebase.auth().signInWithEmailAndPassword(email,password)}catch(e){msg("Connexion impossible : vérifiez vos identifiants.","error")}}
     $('login').addEventListener('click',login);$('password').addEventListener('keydown',e=>{if(e.key==='Enter')login()});$('logout').addEventListener('click',()=>firebase.auth().signOut());
     CbatVerification.mount({auth:firebase.auth(),
-      allowedUser:user=>(user.email||'').toLowerCase().endsWith('@challengebat.fr'),
       onBlocked:()=>{$('portal').classList.add('hidden');$('authGate').classList.add('hidden');$('password').value='';},
       onVerified:user=>{$('user').textContent=user.email;$('authGate').classList.add('hidden');$('portal').classList.remove('hidden');},
-      onSignedOut:()=>{$('portal').classList.add('hidden');$('authGate').classList.remove('hidden');$('password').value='';msg('Connectez-vous avec votre adresse @challengebat.fr pour accéder aux outils.');}
+      onSignedOut:()=>{$('portal').classList.add('hidden');$('authGate').classList.remove('hidden');$('password').value='';msg('Connectez-vous avec l’adresse e-mail de votre compte autorisé pour accéder aux outils.');}
     });
   </script>
 </body>
