@@ -1539,14 +1539,47 @@ refresh();
   for(const r of data.appointments)if(!r.clientId||!r.date||!r.pvmanEmail||!r.id)throw Error('Rendez-vous incomplet.');
   payload=data;render();
  }
+ function decodeValue(v){
+  if ('nullValue' in v) return null;
+  if ('stringValue' in v) return v.stringValue;
+  if ('timestampValue' in v) return v.timestampValue;
+  if ('booleanValue' in v) return v.booleanValue;
+  if ('integerValue' in v) return Number(v.integerValue);
+  if ('doubleValue' in v) return Number(v.doubleValue);
+  if ('arrayValue' in v) return (v.arrayValue.values||[]).map(decodeValue);
+  if ('mapValue' in v) return Object.fromEntries(Object.entries(v.mapValue.fields||{}).map(([k,x])=>[k,decodeValue(x)]));
+  throw Error('Format Firestore non reconnu.');
+ }
+ let loadSequence=0;
  async function load(){
-  clear();if(!firebase.auth().currentUser)return;status('Chargement…');
+  const sequence=++loadSequence;
+  clear();const user=firebase.auth().currentUser;if(!user)return;status('Chargement…');
+  const isCurrent=()=>sequence===loadSequence&&firebase.auth().currentUser===user;
   try{
-   const [{getApp},{getFirestore,doc,getDoc}]=await Promise.all([import('https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js'),import('https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js')]);
-   const snap=await getDoc(doc(getFirestore(getApp(),'licences'),'pvman_clients','current'));
-   if(!firebase.auth().currentUser||firebase.auth().currentUser.email.toLowerCase()!==sessionEmail)return;
-   if(!snap.exists()){status('Aucun export publié. Pour le premier essai, ouvre le fichier JSON du PC.');return;}accept(snap.data());
-  }catch(e){status('Liste indisponible. Vérifier la publication et les règles Firestore, ou charger le JSON pour le test local.');}
+   const token=await user.getIdToken();
+   if(!isCurrent())return;
+   const project=firebase.app().options.projectId;
+   const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),30000);
+   let response,body;
+   try{
+    response=await fetch('https://firestore.googleapis.com/v1/projects/'+encodeURIComponent(project)+'/databases/licences/documents/pvman_clients/current',{
+     headers:{Authorization:'Bearer '+token},cache:'no-store',signal:controller.signal
+    });
+    body=await response.json();
+   }finally{clearTimeout(timer);}
+   if(!isCurrent())return;
+   if(response.status===404){status('Aucun export publié dans la base licences.');return;}
+   if(!response.ok){
+    const err=Error(response.status===403?'Accès refusé par Firebase. Vérifier les règles et la connexion.':'Lecture Firebase impossible (HTTP '+response.status+').');
+    err.code=body.error?.status||String(response.status);throw err;
+   }
+   accept(decodeValue({mapValue:{fields:body.fields||{}}}));
+  }catch(e){
+   if(!isCurrent())return;
+   const message=e.name==='AbortError'?'Délai de lecture dépassé. Réessaie avec Actualiser.':(e.message||'Lecture impossible.');
+   status('Liste indisponible : '+message);
+   console.error('Clients PVman :',e.code||e.name,message);
+  }
  }
  el('pvPeriod').onchange=render;el('pvSearch').oninput=render;el('pvLoad').onclick=load;
  el('pvFile').onchange=async e=>{try{if(!firebase.auth().currentUser)throw Error('Connexion requise.');accept(JSON.parse(await e.target.files[0].text()));}catch(err){clear();status(err.message);}finally{e.target.value='';}};
