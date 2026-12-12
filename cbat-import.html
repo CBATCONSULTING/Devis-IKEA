@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="fr"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Installation IKEA · CBAT Appli</title>
+<style>
+body{margin:0;display:flex;flex-direction:column;height:100dvh;font:15px system-ui;color:#16355b}
+header{display:flex;align-items:center;gap:12px;padding:10px 16px;flex-wrap:wrap;background:#eef5ff}
+button{color:white;background:#185abd;padding:10px 15px;border:none;border-radius:8px;font:inherit;cursor:pointer}
+iframe{flex:1;width:100%;border:0} @media print{header{display:none}}
+</style></head>
+<body><header><strong>Installation IKEA</strong><span id="state" role="status">Connexion au générateur…</span>
+<button id="run" hidden>Analyser le PDF de CBAT</button></header>
+<iframe title="Générateur historique IKEA" src="./generateur_v7_34_clients_pvman.html?open=devis"></iframe>
+<script>
+'use strict';
+const frame=document.querySelector('iframe'),state=document.querySelector('#state'),run=document.querySelector('#run');
+const source='https://challengebat-clients-dev.web.app',parentApp=window.opener,nonce=location.hash.slice(1);
+history.replaceState(null,'',location.pathname);
+let port,done=false;
+function ready(){
+  try{
+    const w=frame.contentWindow,d=frame.contentDocument;
+    return !!(w.firebase?.auth().currentUser&&d.getElementById('authGate')?.classList.contains('hidden')&&
+      d.getElementById('portalGate')?.classList.contains('hidden')&&typeof w.analyzePdfCloud==='function');
+  }catch{return false;}
+}
+if(window.top!==window||!parentApp||!/^[a-f0-9]{32}$/.test(nonce)){
+  state.textContent='Ouvre ce raccord depuis la tâche dans CBAT Appli.';
+}else{
+  const timer=setInterval(()=>{
+    if(done||port)return;
+    const ok=ready();
+    run.hidden=!ok;
+    state.textContent=ok?'Analyse par le service IKEA habituel. Vérifie le compte connecté ci-dessous.':'Connecte-toi au générateur ci-dessous.';
+  },500);
+  run.onclick=()=>{
+    if(!ready()||done||port)return;
+    run.hidden=true;state.textContent='Récupération du PDF depuis CBAT…';
+    const channel=new MessageChannel();port=channel.port1;
+    const timeout=setTimeout(()=>{if(!done){port.close();clearInterval(timer);done=true;state.textContent='Session expirée. Rouvre depuis CBAT.';}},90000);
+    port.onmessage=async e=>{
+      if(done)return;
+      done=true;clearInterval(timer);clearTimeout(timeout);
+      const file=e.data;
+      if(!(file instanceof File)||file.type!=='application/pdf'||!ready()){
+        state.textContent='PDF indisponible. Rouvre le devis dans CBAT.';port.close();return;
+      }
+      state.textContent='Analyse du plan en cours…';
+      try{
+        await frame.contentWindow.analyzePdfCloud(file);
+        const ok=frame.contentDocument.getElementById('status').textContent.includes('PDF analysé automatiquement');
+        state.textContent=ok?'Plan analysé. Vérifie les métrés et les options avant impression.':'Analyse non confirmée. Vérifie le message du générateur.';
+        port.postMessage({ok});
+      }catch{state.textContent='Analyse interrompue. Retourne dans CBAT.';port.postMessage({ok:false});}
+      finally{port.close();}
+    };
+    parentApp.postMessage({type:'cbat-ikea-pdf-v1',nonce},source,[channel.port2]);
+  };
+}
+</script></body></html>
